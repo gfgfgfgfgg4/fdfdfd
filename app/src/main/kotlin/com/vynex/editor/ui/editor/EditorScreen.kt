@@ -80,6 +80,9 @@ import com.vynex.core.model.MediaClip
 import com.vynex.core.model.Project
 import com.vynex.core.model.StickerClip
 import com.vynex.core.model.TextClip
+import com.vynex.core.presets.PresetCategory
+import com.vynex.editor.ui.presets.PresetPreviewBar
+import com.vynex.editor.ui.presets.PresetsScreen
 import com.vynex.editor.ui.components.GradientButton
 import com.vynex.editor.ui.components.ToolButton
 import com.vynex.editor.ui.components.formatTime
@@ -122,6 +125,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit) {
     BackHandler {
         when {
             ui.showExport -> vm.showExport(false)
+            ui.previewingPreset != null -> vm.cancelPresetPreview()
+            ui.showPresets -> vm.closePresets()
+            ui.fullscreen -> vm.setFullscreen(false)
             ui.panel != Panel.NONE -> vm.closePanel()
             ui.selectedId != null -> vm.select(null)
             else -> onBack()
@@ -135,17 +141,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit) {
             return@Box
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            TopBar(vm, project, ui, onBack)
-            Preview(vm, project, ui.selected, ui.previewError, Modifier.weight(1f).fillMaxWidth())
-            Transport(isPlaying, playhead, project.durationUs, vm::togglePlay)
-            AnimatedContent(
+            if (!ui.fullscreen) TopBar(vm, project, onBack)
+            Preview(vm, project, ui.selected.takeIf { ui.previewingPreset == null }, ui.previewError, Modifier.weight(1f).fillMaxWidth())
+            Transport(vm, ui, isPlaying, playhead, project.durationUs)
+            val previewing = ui.previewingPreset
+            if (ui.fullscreen) {
+                // Preview only.
+            } else if (previewing != null) {
+                val library by vm.presetStore.library.collectAsStateWithLifecycle()
+                PresetPreviewBar(vm, previewing, previewing.id in library.favorites)
+            } else AnimatedContent(
                 targetState = ui.panel,
                 transitionSpec = { (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { it / 3 } + fadeOut()) },
                 label = "panel",
             ) { panel ->
                 if (panel == Panel.NONE) {
                     Column {
-                        Timeline(vm, project, ui.selectedId, isPlaying, addMedia, Modifier.fillMaxWidth().height(210.dp))
+                        Timeline(
+                            vm, project, ui.selectedId, isPlaying, addMedia,
+                            onAddAudio = { vm.openPanel(Panel.AUDIO_ADD) },
+                            modifier = Modifier.fillMaxWidth().height(210.dp),
+                        )
                         Toolbar(vm, ui.selected, project, addMedia, onImage = {
                             pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         })
@@ -170,6 +186,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit) {
             }
         }
         AnimatedVisibility(
+            visible = ui.showPresets && ui.previewingPreset == null,
+            enter = slideInVertically { it / 4 } + fadeIn(),
+            exit = slideOutVertically { it / 4 } + fadeOut(),
+        ) {
+            PresetsScreen(vm, ui.presetsCategory, onClose = vm::closePresets)
+        }
+        AnimatedVisibility(
             visible = ui.showExport,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -180,21 +203,23 @@ fun EditorScreen(projectId: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(vm: EditorViewModel, project: Project, ui: EditorUiState, onBack: () -> Unit) {
+private fun TopBar(vm: EditorViewModel, project: Project, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconText("←", onClick = onBack)
+        IconText("✕", onClick = onBack)
         Text(
             project.name, color = VynexColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         )
-        IconText("↶", enabled = ui.canUndo, onClick = vm::undo)
-        IconText("↷", enabled = ui.canRedo, onClick = vm::redo)
-        IconText(project.canvas.label, onClick = { vm.openPanel(Panel.CANVAS) })
-        Spacer(Modifier.width(6.dp))
-        GradientButton("Exportar", enabled = project.mainTrack.clips.isNotEmpty()) { vm.showExport(true) }
+        val hasClips = project.mainTrack.clips.isNotEmpty()
+        Box(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(VynexColors.SurfaceHigh)
+                .pressable(hasClips) { vm.showExport(true) }.padding(horizontal = 12.dp, vertical = 9.dp),
+        ) { Text("${project.canvas.label} · 1080p ▾", fontSize = 13.sp, color = VynexColors.Text) }
+        Spacer(Modifier.width(8.dp))
+        GradientButton("Exportar", enabled = hasClips) { vm.showExport(true) }
     }
 }
 
@@ -284,18 +309,24 @@ private fun GestureLayer(vm: EditorViewModel, clip: Clip) {
 }
 
 @Composable
-private fun Transport(isPlaying: Boolean, playheadUs: Long, durationUs: Long, onToggle: () -> Unit) {
+private fun Transport(vm: EditorViewModel, ui: EditorUiState, isPlaying: Boolean, playheadUs: Long, durationUs: Long) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconText(if (ui.fullscreen) "⤡" else "⛶") { vm.setFullscreen(!ui.fullscreen) }
         Text("${formatTime(playheadUs)} / ${formatTime(durationUs)}", fontSize = 12.sp, color = VynexColors.TextDim, modifier = Modifier.weight(1f))
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(VynexColors.SurfaceHigh)
-                .border(1.dp, VynexColors.Stroke, CircleShape).pressable(onClick = onToggle),
+            Modifier.size(42.dp).clip(CircleShape).background(VynexColors.SurfaceHigh)
+                .border(1.dp, VynexColors.Stroke, CircleShape).pressable { vm.togglePlay() },
             contentAlignment = Alignment.Center,
         ) { Text(if (isPlaying) "❚❚" else "▶", color = VynexColors.Text, fontSize = 15.sp) }
-        Spacer(Modifier.weight(1f))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+            if (ui.previewingPreset == null) {
+                IconText("↶", enabled = ui.canUndo, onClick = vm::undo)
+                IconText("↷", enabled = ui.canRedo, onClick = vm::redo)
+            }
+        }
     }
 }
 
@@ -308,15 +339,21 @@ private fun Toolbar(vm: EditorViewModel, selected: Clip?, project: Project, onAd
     ) {
         when (selected) {
             null -> {
-                ToolButton("＋", "Mídia", onClick = onAddMedia)
+                val hasClips = project.mainTrack.clips.isNotEmpty()
+                ToolButton("✂", "Editar", enabled = hasClips) { vm.selectAtPlayhead() }
                 ToolButton("♪", "Áudio") { vm.openPanel(Panel.AUDIO_ADD) }
                 ToolButton("T", "Texto", onClick = vm::addText)
+                ToolButton("✦", "Efeitos") { vm.openPresets(PresetCategory.EFFECTS) }
+                ToolButton("◈", "Presets", active = true) { vm.openPresets() }
+                ToolButton("🖼", "Camada", onClick = onImage)
+                ToolButton("◐", "Filtros", enabled = hasClips) { vm.selectAtPlayhead(Panel.FILTERS) }
+                ToolButton("☀", "Ajustar", enabled = hasClips) { vm.selectAtPlayhead(Panel.ADJUST) }
                 ToolButton("☺", "Stickers") { vm.openPanel(Panel.STICKERS) }
-                ToolButton("🖼", "Imagem", onClick = onImage)
-                ToolButton("✂", "Dividir", enabled = project.mainTrack.clips.isNotEmpty(), onClick = vm::split)
                 ToolButton("▭", "Formato") { vm.openPanel(Panel.CANVAS) }
+                ToolButton("＋", "Mídia", onClick = onAddMedia)
             }
             is MediaClip -> {
+                ToolButton("◈", "Presets", active = true) { vm.openPresets() }
                 ToolButton("✂", "Dividir", onClick = vm::split)
                 ToolButton("⏩", "Velocidade") { vm.openPanel(Panel.SPEED) }
                 ToolButton("🔊", "Volume", enabled = selected.source.hasAudio) { vm.openPanel(Panel.VOLUME) }
@@ -332,6 +369,7 @@ private fun Toolbar(vm: EditorViewModel, selected: Clip?, project: Project, onAd
             }
             is TextClip -> {
                 ToolButton("✎", "Editar") { vm.openPanel(Panel.TEXT_EDIT) }
+                ToolButton("◈", "Estilos") { vm.openPresets(PresetCategory.TEXTS) }
                 ToolButton("Aa", "Estilo") { vm.openPanel(Panel.TEXT_STYLE) }
                 ToolButton("➚", "Animação") { vm.openPanel(Panel.TEXT_ANIM) }
                 ToolButton("⤢", "Transformar") { vm.openPanel(Panel.TRANSFORM) }

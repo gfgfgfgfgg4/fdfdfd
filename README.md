@@ -54,3 +54,13 @@ app/
 - Crossfade real entre clipes (o Media3 ainda não suporta crossfade em Composition; há dip preto/branco, flash e zoom).
 - Vídeo sobreposto (picture-in-picture); imagens sobrepostas funcionam.
 - Forma de onda nos clipes de áudio; keyframes; efeitos com início/fim próprios na timeline (hoje valem para o clipe todo).
+
+## Novidades da 1.1
+
+- Tela de **Presets** (Shakes, Transições, Efeitos, CCs, Textos), com busca, destaque do dia, favoritos ("Salvos")
+  e "Seus presets" (salva o look do clipe). Tocar num preset aplica ao vivo no clipe ("ver rodando");
+  "Aplicar" confirma (1 passo de desfazer), "Voltar" desfaz.
+- Efeitos novos: zoom blur, glow, impacto, shake lateral, shake vertical, balanço.
+- Editor reorganizado: barra inferior (Editar, Áudio, Texto, Efeitos, Presets, Camada, Filtros, Ajustar, Stickers,
+  Formato), botão de silenciar a faixa principal, faixas "+ Adicionar áudio/texto", tela cheia, desfazer/refazer
+  ao lado do play.

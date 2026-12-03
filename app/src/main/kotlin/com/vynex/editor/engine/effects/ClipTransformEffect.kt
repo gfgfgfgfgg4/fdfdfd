@@ -40,6 +40,14 @@ class ClipTransformEffect(
                 rot += (if (id == "shake_hard") 2.5f else 0.8f) * k * noise(sec * 13f + 3.1f)
                 s *= 1f + amp // hide edges revealed by the shake
             }
+            "shake_x" -> { val a = 0.035f * k; dx += a * noise(sec * 29f); s *= 1f + a }
+            "shake_y" -> { val a = 0.035f * k; dy += a * noise(sec * 27f + 2.1f); s *= 1f + a }
+            "wobble" -> rot += 4f * k * sin(sec * 2f * PI.toFloat() * 0.8f)
+            "impact" -> {
+                // Punch-in at the clip start: 1 + 0.3k, easing back to 1 over 350 ms.
+                val p = (1f - sec / 0.35f).coerceIn(0f, 1f)
+                s *= 1f + 0.3f * k * p * p
+            }
             "zoom_in" -> s *= 1f + 0.25f * k * minOf(1f, sec / 3f)
             "zoom_pulse" -> s *= 1f + 0.08f * k * pulse(sec, 0.5f)
         }
@@ -58,7 +66,7 @@ class ClipTransformEffect(
     }
 
     companion object {
-        val HANDLED = setOf("shake_soft", "shake_hard", "zoom_in", "zoom_pulse")
+        val HANDLED = setOf("shake_soft", "shake_hard", "shake_x", "shake_y", "wobble", "impact", "zoom_in", "zoom_pulse")
 
         /** Smooth pseudo-noise in [-1, 1] from layered sines (deterministic: export == preview). */
         private fun noise(x: Float): Float =

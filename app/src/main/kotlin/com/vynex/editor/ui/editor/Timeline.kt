@@ -95,6 +95,7 @@ fun Timeline(
     selectedId: String?,
     isPlaying: Boolean,
     onAddMedia: () -> Unit,
+    onAddAudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -154,6 +155,7 @@ fun Timeline(
                         Lane(LANE_SMALL) { t.clips.forEach { c -> FreeBlock(vm, c, halfPx, pxPerUs, selectedId == c.id) } }
                     }
                     Lane(LANE_MAIN) {
+                        MainTrackHeader(halfPx, project.mainTrack.muted, vm::toggleMainMute)
                         val mains = project.mainTrack.clips.filterIsInstance<MediaClip>()
                         mains.forEach { c ->
                             MainBlock(vm, c, mains, halfPx, pxPerUs, selectedId == c.id, visibleFrom, visibleTo)
@@ -163,6 +165,9 @@ fun Timeline(
                     audios.forEach { t ->
                         Lane(LANE_SMALL) { t.clips.forEach { c -> FreeBlock(vm, c, halfPx, pxPerUs, selectedId == c.id) } }
                     }
+                    // Shortcut lanes, like empty tracks waiting for content.
+                    Lane(LANE_SMALL) { AddLaneButton(halfPx, "♪", "Adicionar áudio", onAddAudio) }
+                    if (overlays.isEmpty()) Lane(LANE_SMALL) { AddLaneButton(halfPx, "T", "Adicionar texto", vm::addText) }
                 }
             }
         }
@@ -201,6 +206,33 @@ private fun Ruler(durationUs: Long, pxPerSecond: Float, startPx: Float) {
             t += step
         }
     }
+}
+
+/** Sits in the empty space left of time 0, like a track header. */
+@Composable
+private fun MainTrackHeader(originPx: Float, muted: Boolean, onToggle: () -> Unit) {
+    val density = LocalDensity.current
+    val w = 76.dp
+    Box(
+        Modifier.offset { IntOffset((originPx - with(density) { (w + 10.dp).toPx() }).roundToInt(), 0) }
+            .width(w).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(VynexColors.Surface)
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (muted) "🔇" else "🔊", fontSize = 16.sp)
+            Text(if (muted) "Áudio mudo" else "Silenciar", fontSize = 9.sp, color = VynexColors.TextDim)
+        }
+    }
+}
+
+@Composable
+private fun AddLaneButton(originPx: Float, glyph: String, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.offset { IntOffset(originPx.roundToInt() + 4, 0) }.fillMaxHeight().clip(RoundedCornerShape(6.dp))
+            .background(VynexColors.Surface).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text("＋ $label", fontSize = 12.sp, color = VynexColors.TextDim) }
 }
 
 @Composable

@@ -158,6 +158,30 @@ void main() {
   s /= 25.0;
   gl_FragColor = vec4(max(base.rgb, s.rgb * 1.08), base.a);
 }""",
+            "blur_radial" to HEADER + """
+void main() {
+  vec2 dir = vUv - 0.5;
+  float strength = 0.09 * uIntensity;
+  vec4 acc = vec4(0.0);
+  for (int i = 0; i < 12; i++) {
+    float t = float(i) / 11.0;
+    acc += texture2D(uTexSampler, vUv - dir * strength * t);
+  }
+  gl_FragColor = acc / 12.0;
+}""",
+            "glow" to HEADER + """
+void main() {
+  vec4 base = texture2D(uTexSampler, vUv);
+  vec2 px = 6.0 / uResolution;
+  vec3 bloom = vec3(0.0);
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
+    vec3 c = texture2D(uTexSampler, vUv + vec2(float(x), float(y)) * px).rgb;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    bloom += c * smoothstep(0.55, 1.0, l);
+  }
+  bloom /= 25.0;
+  gl_FragColor = vec4(base.rgb + bloom * 1.6 * uIntensity, base.a);
+}""",
             "retro_film" to HEADER + """
 void main() {
   vec4 c = texture2D(uTexSampler, vUv);

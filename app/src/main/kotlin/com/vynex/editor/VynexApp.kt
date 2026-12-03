@@ -6,6 +6,7 @@ import com.vynex.core.ai.AiRegistry
 import com.vynex.core.timeline.TimelineEngine
 import com.vynex.editor.media.MediaImporter
 import com.vynex.editor.media.ThumbnailCache
+import com.vynex.editor.project.PresetStore
 import com.vynex.editor.project.ProjectRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ class AppContainer(context: Context) {
     val projects = ProjectRepository(appContext)
     val importer = MediaImporter(appContext, projects)
     val thumbnails = ThumbnailCache(appContext)
+    val presets = PresetStore(appContext, appScope)
     val timeline = TimelineEngine()
     val ai = AiRegistry() // register CaptionGenerator, BeatDetector, ... implementations here
 }

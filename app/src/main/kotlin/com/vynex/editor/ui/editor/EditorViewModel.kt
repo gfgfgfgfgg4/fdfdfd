@@ -22,6 +22,10 @@ import com.vynex.core.model.StickerContent
 import com.vynex.core.model.TextClip
 import com.vynex.core.model.TrackKind
 import com.vynex.core.model.US_PER_SECOND
+import com.vynex.core.presets.ApplyResult
+import com.vynex.core.presets.Preset
+import com.vynex.core.presets.PresetApplier
+import com.vynex.core.presets.PresetCategory
 import com.vynex.core.timeline.TrimEdge
 import com.vynex.editor.audio.VoiceRecorder
 import com.vynex.editor.container
@@ -57,6 +61,12 @@ data class EditorUiState(
     val previewError: String? = null,
     val recording: Boolean = false,
     val showExport: Boolean = false,
+    /** Presets screen open; [presetsCategory] = which list to start on (null = presets home). */
+    val showPresets: Boolean = false,
+    val presetsCategory: PresetCategory? = null,
+    /** Preset currently applied live (not yet in history) for "ver rodando". */
+    val previewingPreset: Preset? = null,
+    val fullscreen: Boolean = false,
 ) {
     val selected: Clip? get() = project?.let { p -> p.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == selectedId } } }
 }
@@ -76,6 +86,8 @@ class EditorViewModel(app: Application, private val projectId: String) : Android
     val preview = PreviewController(app)
     val exporter = ExportController(app, factory, viewModelScope)
     private val recorder = VoiceRecorder(app)
+    val presetStore = container.presets
+    private val presetApplier = PresetApplier(engine) { UUID.randomUUID().toString() }
 
     private val _ui = MutableStateFlow(EditorUiState())
     val ui: StateFlow<EditorUiState> = _ui
@@ -83,6 +95,7 @@ class EditorViewModel(app: Application, private val projectId: String) : Android
     val playheadUs: StateFlow<Long> = _playheadUs
 
     private var liveSnapshot: Project? = null
+    private var playOnNextBuild = false
     private var rebuildJob: Job? = null
     private var saveJob: Job? = null
 
@@ -137,6 +150,13 @@ class EditorViewModel(app: Application, private val projectId: String) : Android
         if (next !== p) setProject(next, _ui.value.selectedId)
     }
 
+    /** Drops a live edit and restores the state from before it started. */
+    fun cancelLive() {
+        val snap = liveSnapshot ?: return
+        liveSnapshot = null
+        setProject(snap, _ui.value.selectedId)
+    }
+
     fun commitLive() {
         val snap = liveSnapshot ?: return
         liveSnapshot = null
@@ -152,6 +172,7 @@ class EditorViewModel(app: Application, private val projectId: String) : Android
             val size = ExportMath.outputSize(p.canvas, ExportResolution.P720)
             try {
                 preview.setComposition(factory.build(p, RenderTarget(size.width, size.height, 30, forExport = false)), _playheadUs.value)
+                if (playOnNextBuild) { playOnNextBuild = false; preview.player.play() }
                 _ui.update { it.copy(previewError = null) }
             } catch (e: Exception) {
                 preview.clear()
@@ -344,6 +365,86 @@ class EditorViewModel(app: Application, private val projectId: String) : Android
 
     fun snapPoints(excludeId: String?) = project?.let { engine.snapPoints(it, excludeId, listOf(_playheadUs.value)) }.orEmpty()
     fun snap(us: Long, points: List<Long>, thresholdUs: Long) = engine.snap(us, points, thresholdUs)
+
+    // ---------- presets ----------
+
+    fun openPresets(category: PresetCategory? = null) {
+        commitLive()
+        preview.pause()
+        _ui.update { it.copy(showPresets = true, presetsCategory = category, panel = Panel.NONE) }
+    }
+
+    fun closePresets() {
+        cancelPresetPreview()
+        _ui.update { it.copy(showPresets = false) }
+    }
+
+    /** "Ver rodando": applies the preset without a history entry and plays the affected part. */
+    fun previewPreset(preset: Preset) {
+        cancelPresetPreview()
+        val p = project ?: return
+        when (val r = presetApplier.apply(p, preset, _ui.value.selectedId, _playheadUs.value)) {
+            is ApplyResult.Rejected -> _ui.update { it.copy(message = r.reason) }
+            is ApplyResult.Ok -> {
+                liveSnapshot = p
+                setProject(r.project, r.selectId)
+                _ui.update { it.copy(previewingPreset = preset) }
+                val clip = r.selectId?.let { id -> engine.find(r.project, id)?.second }
+                // Transitions are seen across the cut, so start a bit before it.
+                val from = when {
+                    clip == null -> _playheadUs.value
+                    preset.category == PresetCategory.TRANSITIONS -> (clip.startUs - 800_000).coerceAtLeast(0)
+                    else -> clip.startUs
+                }
+                // The rebuild (scheduled by setProject) starts at the playhead and then plays.
+                _playheadUs.value = from
+                playOnNextBuild = true
+            }
+        }
+    }
+
+    fun cancelPresetPreview() {
+        if (_ui.value.previewingPreset == null) return
+        preview.pause()
+        cancelLive()
+        _ui.update { it.copy(previewingPreset = null) }
+    }
+
+    fun applyPresetPreview() {
+        if (_ui.value.previewingPreset == null) return
+        preview.pause()
+        commitLive()
+        _ui.update { it.copy(previewingPreset = null, showPresets = false) }
+    }
+
+    /** Saves the selected (or playhead) video clip's look as a user preset. */
+    fun saveLookAsPreset(name: String): Boolean {
+        val p = project ?: return false
+        val clip = (_ui.value.selected as? MediaClip) ?: engine.mainClipAt(p, _playheadUs.value)
+        if (clip == null || (clip.effects.isEmpty() && clip.filterId == null && clip.color.isNeutral && clip.transitionIn == null)) {
+            _ui.update { it.copy(message = "O clipe não tem efeitos, filtro ou ajustes para salvar") }
+            return false
+        }
+        presetStore.saveUserPreset(PresetApplier.fromClip("u:" + UUID.randomUUID(), name.ifBlank { "Meu preset" }, clip))
+        _ui.update { it.copy(message = "Preset salvo em Seus presets") }
+        return true
+    }
+
+    // ---------- editor chrome ----------
+
+    fun setFullscreen(on: Boolean) = _ui.update { it.copy(fullscreen = on) }
+
+    /** Selects the main clip under the playhead (toolbar shortcuts like Editar, Filtros, Ajustar). */
+    fun selectAtPlayhead(panel: Panel = Panel.NONE): Boolean {
+        val p = project ?: return false
+        val clip = engine.mainClipAt(p, _playheadUs.value) ?: p.mainTrack.clips.lastOrNull()
+        if (clip == null) { _ui.update { it.copy(message = "Adicione um vídeo primeiro") }; return false }
+        commitLive()
+        _ui.update { it.copy(selectedId = clip.id, panel = panel) }
+        return true
+    }
+
+    fun toggleMainMute() { project?.let { toggleTrackMute(it.mainTrack.id) } }
 
     fun startExport(settings: ExportSettings) { project?.let { exporter.start(it, settings) } }
 

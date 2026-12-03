@@ -76,7 +76,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         item(span = { GridItemSpan(2) }) {
             Column {
                 Text("Vynex", fontSize = 30.sp, fontWeight = FontWeight.Black, color = VynexColors.Text)
-                Text("Editor de vídeo", fontSize = 14.sp, color = VynexColors.TextDim)
+                Text("Editor de vídeo · v1.1", fontSize = 14.sp, color = VynexColors.TextDim)
                 Spacer(Modifier.height(20.dp))
                 NewProjectCard(onClick = { showNew = true })
                 Spacer(Modifier.height(24.dp))
