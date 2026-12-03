@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.vynex.editor"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.vynex.editor"
