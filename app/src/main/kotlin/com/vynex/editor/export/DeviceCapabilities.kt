@@ -13,7 +13,7 @@ object DeviceCapabilities {
 
     fun supports(mime: String, size: OutputSize, fps: Int): Boolean = encoders.any { info ->
         info.supportedTypes.any { it.equals(mime, ignoreCase = true) } && runCatching {
-            val caps = info.getCapabilitiesForType(mime).videoCapabilities
+            val caps = info.getCapabilitiesForType(mime).videoCapabilities ?: return@runCatching false
             caps.areSizeAndRateSupported(size.width, size.height, fps.toDouble()) ||
                 caps.areSizeAndRateSupported(size.height, size.width, fps.toDouble())
         }.getOrDefault(false)
