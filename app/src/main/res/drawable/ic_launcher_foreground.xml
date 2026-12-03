@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original Vynex mark: a stylised "V" built from two play-like chevrons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF7C5CFF"
+        android:pathData="M34,36 L46,36 L54,60 L62,36 L74,36 L58,76 L50,76 Z" />
+    <path android:fillColor="#FF22D3EE"
+        android:pathData="M54,60 L62,36 L74,36 L58,76 Z" />
+</vector>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Vynex" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vynex_bg</item>
+        <item name="android:statusBarColor">@color/vynex_bg</item>
+        <item name="android:navigationBarColor">@color/vynex_bg</item>
+    </style>
+    <color name="vynex_bg">#FF0B0B10</color>
+    <color name="vynex_accent">#FF7C5CFF</color>
+</resources>
