@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,3 +24,13 @@ jobs:
         with:
           name: VynexEditor-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      # Publica o APK como Release: link direto, baixa sem login.
+      - name: Publicar APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk VynexEditor.apk
+          gh release delete latest-apk --yes --cleanup-tag || true
+          gh release create latest-apk VynexEditor.apk --target "$GITHUB_SHA" \
+            --title "Vynex Editor (último build)" --notes "APK de teste gerado automaticamente a partir de $GITHUB_SHA." --latest
