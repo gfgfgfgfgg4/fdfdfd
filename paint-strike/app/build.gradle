@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nicolas.paintstrike'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.nicolas.paintstrike'
+        minSdk 24
+        targetSdk 35
+        versionCode 241
+        versionName '2.4.1'
+    }
+
+    // Chave fixa: assim cada APK novo instala por cima do antigo (sem perder o progresso).
+    signingConfigs {
+        paint {
+            storeFile file('paintstrike.keystore')
+            storePassword 'paintstrike'
+            keyAlias 'paintstrike'
+            keyPassword 'paintstrike'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.paint
+        }
+        debug {
+            signingConfig signingConfigs.paint
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    // o jogo é um HTML grande: não comprimir deixa abrir mais rápido
+    androidResources {
+        noCompress 'html', 'js'
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
